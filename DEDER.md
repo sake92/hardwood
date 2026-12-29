@@ -5,13 +5,12 @@ An experiment: [Hardwood](https://github.com/hardwood-hq/hardwood) built with [D
 ## Setup
 
 - JDK 25 as `JAVA_HOME`
-- A Deder build newer than 0.28.0, with https://github.com/sake92/deder/pull/190, 191 and 192. `PklProject` expects Deder's repository in `../../sake92/deder`; build it there with `deder exec -t assembly -m server -m test-runner`.
+- The Deder client, and Deder's repository in `../../sake92/deder`: `PklProject` takes the config schema from there, because the last release (0.28.0) lacks `multiReleaseSources` and `BomModule`. The server is the [early-access](https://github.com/sake92/deder/releases/tag/early-access) release.
 - The [japicmp plugin](https://github.com/sake92/deder-plugins), not released yet: in its repository run `deder exec -t publishLocal -m deder-japicmp`. `deder/JapicmpPlugin.pkl` is a copy of its schema.
 - `.deder/server.properties` with the options ErrorProne and the Vector API need, `JAVA_OPTS` on one line:
 
 ```properties
-localPath=../../sake92/deder/.deder/out/server/assembly/out.jar
-testRunnerLocalPath=../../sake92/deder/.deder/out/test-runner/assembly/out.jar
+version=early-access
 JAVA_OPTS=--add-modules=jdk.incubator.vector --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED --add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED --add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED
 ```
 
@@ -34,7 +33,7 @@ deder exec -t test -m hardwood-cli-test %.Native%IT         # need Docker
 
 ## Timings
 
-2026-12-29, Hardwood `f93d6779`, 10-core Mac with 16 GB, JDK 25, Maven 3.10.3 with the project's own `-T 1C`. Dependencies already downloaded, one build at a time, median of 3 runs (range).
+2026-12-29, Hardwood `f93d6779`, a local Deder build from the same day (`6f73f6ea`), 10-core Mac with 16 GB, JDK 25, Maven 3.10.3 with the project's own `-T 1C`. Dependencies already downloaded, one build at a time, median of 3 runs (range).
 
 | | Maven | Deder |
 |---|---|---|
