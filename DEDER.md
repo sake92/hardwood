@@ -5,8 +5,7 @@ An experiment: [Hardwood](https://github.com/hardwood-hq/hardwood) built with [D
 ## Setup
 
 - JDK 25 as `JAVA_HOME`
-- The Deder client, and Deder's repository in `../../sake92/deder`: `PklProject` takes the config schema from there, because the last release (0.28.0) lacks `multiReleaseSources` and `BomModule`. The server is the [early-access](https://github.com/sake92/deder/releases/tag/early-access) release.
-- The [japicmp plugin](https://github.com/sake92/deder-plugins), not released yet: in its repository run `deder exec -t publishLocal -m deder-japicmp`. `deder/JapicmpPlugin.pkl` is a copy of its schema.
+- The [Deder client](https://sake92.github.io/deder). The build uses Deder's early-access server and a snapshot of its japicmp plugin, because the last release (0.28.0) lacks some of what it needs.
 - `.deder/server.properties` with the options ErrorProne and the Vector API need, `JAVA_OPTS` on one line:
 
 ```properties
@@ -17,7 +16,7 @@ JAVA_OPTS=--add-modules=jdk.incubator.vector --add-exports=jdk.compiler/com.sun.
 ## Commands
 
 ```shell
-./deder/prepare.sh                                          # build-info.properties, protoc, japicmp plugin; run once, and after commits
+./deder/prepare.sh                                          # Deder schemas, build-info.properties, protoc; run first, and after commits
 deder exec                                                  # compile everything
 deder exec -t test %Test ~%.WriteCoverageVerdictTest        # unit tests
 deder exec -t test %IT -- --exclude-tags=native             # integration tests, need Docker

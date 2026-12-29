@@ -1,6 +1,6 @@
 amends "pkl:Project"
 
 dependencies {
-  // needs `multiReleaseSources` and `BomModule`, not released yet (0.28.0 doesn't have them)
-  ["deder"] = import("../../sake92/deder/config/resources/ba/sake/deder/config/PklProject")
+  // the schema of Deder's latest snapshot, downloaded by deder/prepare.sh
+  ["deder"] = import(".deder-generated/pkl/deder/PklProject")
 }

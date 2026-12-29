@@ -2,7 +2,7 @@
 /// See DEDER.md.
 amends "@deder/DederProject.pkl"
 
-import "deder/JapicmpPlugin.pkl" as J
+import ".deder-generated/pkl/JapicmpPlugin.pkl" as J
 
 local const hardwoodVersion = "1.2.0-SNAPSHOT"
 local const errorProneVersion = "2.53.0"
@@ -458,8 +458,8 @@ modules {
 }
 
 repositories {
-  // deder-japicmp until it is released, copied by deder/prepare.sh. Not all of ~/.m2: it can have POMs without their JARs.
-  new MavenRepository { url = "file://\(read("env:PWD"))/.deder-generated/plugins" }
+  // for the deder-japicmp snapshot
+  new MavenRepository { url = "https://central.sonatype.com/repository/maven-snapshots/" }
 }
 
 plugins {

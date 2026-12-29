@@ -1,20 +1,22 @@
 #!/bin/bash
-# Files the Maven build makes with plugins: core's build-info.properties, and protoc for the CLI tests.
+# Deder's config schemas, and files the Maven build makes with plugins: core's build-info.properties, protoc for the CLI tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=.deder-generated
+
+# Config schemas of the latest snapshots of Deder and its japicmp plugin: Pkl packages exist only for releases
+pkl=$out/pkl; rm -rf $pkl.tmp; mkdir -p $pkl.tmp
+curl -fsSL -o $pkl.tmp/config.jar "https://central.sonatype.com/repository/maven-snapshots/ba/sake/deder-config/0.28.1-SNAPSHOT/deder-config-0.28.1-SNAPSHOT.jar"
+unzip -qj $pkl.tmp/config.jar 'ba/sake/deder/config/*.pkl' ba/sake/deder/config/PklProject -d $pkl.tmp/deder
+curl -fsSL -o $pkl.tmp/JapicmpPlugin.pkl https://raw.githubusercontent.com/sake92/deder-plugins/main/deder-japicmp/pkl/JapicmpPlugin.pkl
+rm -rf $pkl; mv $pkl.tmp $pkl
+
 props=$out/core-resources/dev/hardwood/build-info.properties
 mkdir -p "$(dirname "$props")"
 dirty=false; [ -z "$(git status --porcelain)" ] || dirty=true
 printf 'project.version=1.2.0-SNAPSHOT\nproject.revision=%s\nproject.revision.dirty=%s\n' \
   "$(git rev-parse HEAD | cut -c1-7)" "$dirty" > "$props.tmp"
 mv "$props.tmp" "$props"
-
-# deder-japicmp is not released yet: `deder exec -t publishLocal -m deder-japicmp` in the deder-plugins repository
-japicmp=ba/sake/deder-japicmp_3
-[ -d ~/.m2/repository/$japicmp ] || { echo "Publish deder-japicmp locally first, see DEDER.md" >&2; exit 1; }
-rm -rf $out/plugins; mkdir -p $out/plugins/ba/sake
-cp -R ~/.m2/repository/$japicmp $out/plugins/ba/sake/
 
 if [ ! -x $out/protoc ]; then
   case "$(uname -s)-$(uname -m)" in
