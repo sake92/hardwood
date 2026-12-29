@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "resolvedDependencies": {
+    "package://sake92.github.io/deder/pkl/config@0": {
+      "type": "local",
+      "uri": "projectpackage://sake92.github.io/deder/pkl/config@0.999.0",
+      "path": "../../sake92/deder/config/resources/ba/sake/deder/config"
+    }
+  }
+}

@@ -1,0 +1,474 @@
+/// Builds Hardwood with Deder (https://sake92.github.io/deder), next to its Maven build.
+/// See DEDER.md.
+amends "@deder/DederProject.pkl"
+
+import "deder/JapicmpPlugin.pkl" as J
+
+local const hardwoodVersion = "1.2.0-SNAPSHOT"
+local const errorProneVersion = "2.53.0"
+local const generatedDir = "../.deder-generated"
+/// `publishLocal` goes here instead of ~/.m2
+local const localRepo = ".deder-generated/m2"
+
+local const boms: Listing<String> = new {
+  "org.junit:junit-bom:6.1.3"
+  "com.fasterxml.jackson:jackson-bom:2.22.4"
+  "org.testcontainers:testcontainers-bom:2.0.5"
+  "software.amazon.awssdk:bom:2.60.3"
+}
+
+/// Compression libraries, optional for users of hardwood-core
+local const codecs: Listing<String> = new {
+  "org.xerial.snappy:snappy-java:1.1.10.12"
+  "com.github.luben:zstd-jni:1.6.0-2"
+  "at.yawk.lz4:lz4-java:1.15.0"
+  "com.aayushatharva.brotli4j:brotli4j:1.24.0"
+}
+
+/// Versions from bom/pom.xml and test-bom/pom.xml
+local const managedVersions: Listing<String> = new {
+  ...codecs
+  "org.assertj:assertj-core:3.27.7"
+  "org.apache.logging.log4j:log4j-api:2.26.1"
+  "org.apache.logging.log4j:log4j-core:2.26.1"
+  "org.apache.logging.log4j:log4j-jpl:2.26.1"
+  "org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1"
+  "org.apache.parquet:parquet-hadoop:1.18.2"
+  "org.apache.parquet:parquet-avro:1.18.2"
+  "org.apache.parquet:parquet-column:1.18.2"
+  "org.apache.parquet:parquet-format-structures:1.18.2"
+  "org.apache.avro:avro:1.12.2"
+  "org.eclipse.jgit:org.eclipse.jgit:8.0.0.202612020050-r"
+  "org.locationtech.jts:jts-core:1.20.0"
+  "com.code-intelligence:jazzer-junit:0.30.0"
+  "org.duckdb:duckdb_jdbc:2.0.1.0"
+}
+
+local const cliVersions: Listing<String> = new {
+  ...managedVersions
+  // slf4j-jdk14 1.7 needs it. Testcontainers brings 2.0: Maven takes the nearest version, Deder the highest.
+  "org.slf4j:slf4j-api:1.7.36"
+  "org.aesh:aesh:3.19.4"
+  "org.aesh:readline-api:3.19.3"
+  "com.github.freva:ascii-table:1.13.0"
+  "dev.tamboui:tamboui-core:0.6.0"
+  "dev.tamboui:tamboui-widgets:0.6.0"
+  "dev.tamboui:tamboui-tui:0.6.0"
+  "dev.tamboui:tamboui-jline3-backend:0.6.0"
+  "org.jline:jline-terminal:3.25.1"
+  "org.jline:jline-terminal-jni:3.25.1"
+  "org.skyscreamer:jsonassert:1.5.3"
+}
+
+local const junit: Listing<String> = new {
+  "org.junit.jupiter:junit-jupiter"
+  "org.assertj:assertj-core:3.27.7"
+  "com.github.sbt.junit:jupiter-interface:0.20.0"
+}
+
+/// Like `test.argLine` and `test.junitParameters` of the Maven build: one JVM per module, 4 classes at a time
+local const testJvmOptions: Listing<String> = new {
+  "--enable-native-access=ALL-UNNAMED"
+  "--add-modules"
+  "jdk.incubator.vector"
+  "-Xmx1g"
+  "-Dhardwood.internal.tailBytes=8"
+}
+
+local const function pom(artifact: String, desc: String): PomSettings = new {
+  groupId = "dev.hardwood"
+  artifactId = artifact
+  version = hardwoodVersion
+  description = desc
+  url = "https://hardwood.dev/"
+  licenses {
+    new PomLicense { name = "Apache-2.0"; url = "https://www.apache.org/licenses/LICENSE-2.0.txt" }
+  }
+  scm {
+    url = "https://github.com/hardwood-hq/hardwood/"
+    connection = "scm:git:git://github.com/hardwood-hq/hardwood.git"
+    developerConnection = "scm:git:git@github.com:hardwood-hq/hardwood.git"
+  }
+}
+
+// ---------- modules ----------
+
+local const errorProneChecks = new CreateJavaModules {
+  root = "error-prone-checks"
+  id = "hardwood-error-prone-checks"
+  layout = "maven"
+  template = new JavaModule {
+    javaVersion = "21"
+    javacOptions {
+      "-parameters"
+      "-Xlint:-options"
+      for (p in List("api", "code", "comp", "file", "main", "model", "parser", "processing", "tree", "util")) {
+        "--add-exports=jdk.compiler/com.sun.tools.javac.\(p)=ALL-UNNAMED"
+      }
+    }
+    bomDeps = boms
+    forcedVersions = managedVersions
+    deps {
+      "com.google.auto.service:auto-service-annotations:1.1.1"
+      "com.google.errorprone:error_prone_check_api:\(errorProneVersion)"
+    }
+    javacAnnotationProcessorDeps {
+      "com.google.auto.service:auto-service:1.1.1"
+    }
+  }
+  testTemplate = (template.asTest()) {
+    testParallelism = 4
+    maxTestForks = 1
+    jvmOptions {
+      "@../.mvn/jvm.config"
+      "-Dhardwood.internal.tailBytes=8"
+    }
+    deps {
+      "com.google.errorprone:error_prone_test_helpers:\(errorProneVersion)"
+      ...junit
+    }
+  }
+}.get
+
+/// All other modules are checked with ErrorProne and Hardwood's own checks
+local const base: JavaModule = new {
+  javaVersion = "21"
+  javacOptions {
+    "-parameters"
+    "-XDcompilePolicy=simple"
+    "--should-stop=ifError=FLOW"
+    "-XDaddTypeAnnotationsToSymbol=true"
+    "-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NoVar:ERROR -Xep:NoLegacyJavadoc:ERROR -Xep:NoThreadLocal:ERROR -Xep:MustBeClosedChecker:ERROR"
+  }
+  bomDeps = boms
+  forcedVersions = managedVersions
+  javacAnnotationProcessorDeps {
+    "com.google.errorprone:error_prone_core:\(errorProneVersion)"
+  }
+  javacAnnotationProcessorModuleDeps {
+    errorProneChecks.main
+  }
+}
+
+local const baseTest: JavaTestModule = (base.asTest()) {
+  testParallelism = 4
+  maxTestForks = 1
+  jvmOptions = testJvmOptions
+  deps = junit
+}
+
+local const testSupport = new CreateJavaModules {
+  root = "test-support"
+  id = "hardwood-test-support"
+  layout = "maven"
+  template = (base) {
+    deps {
+      "org.junit.jupiter:junit-jupiter-api"
+      "org.junit.platform:junit-platform-launcher"
+      "org.junit.platform:junit-platform-suite"
+      "org.testcontainers:testcontainers"
+    }
+  }
+  testTemplate = baseTest
+}.get
+
+local const core = new CreateJavaModules {
+  root = "core"
+  id = "hardwood-core"
+  layout = "maven"
+  template = (base) {
+    multiReleaseSources {
+      ["22"] {
+        javacOptions { "--add-modules"; "jdk.incubator.vector" }
+      }
+    }
+    // build-info.properties, written by deder/prepare.sh
+    resources { "\(generatedDir)/core-resources" }
+    // optional in Maven
+    compileOnlyDeps {
+      "com.google.errorprone:error_prone_annotations:\(errorProneVersion)"
+      ...codecs
+    }
+    manifest {
+      mainAttributes { ["Automatic-Module-Name"] = "dev.hardwood.core" }
+    }
+    publish = true
+    publishLocalTo = localRepo
+    pomSettings = pom("hardwood-core", "Core Parquet reader implementation")
+  }
+  testTemplate = (baseTest) {
+    deps {
+      ...codecs
+      "com.google.errorprone:error_prone_annotations:\(errorProneVersion)"
+      "org.apache.logging.log4j:log4j-api:2.26.1"
+      "org.apache.logging.log4j:log4j-core:2.26.1"
+      "org.apache.logging.log4j:log4j-jpl:2.26.1"
+      "org.locationtech.jts:jts-core:1.20.0"
+      "org.duckdb:duckdb_jdbc:2.0.1.0"
+      "org.apache.parquet:parquet-column:1.18.2"
+      "org.apache.parquet:parquet-format-structures:1.18.2"
+    }
+    moduleDeps { testSupport.main }
+  }
+}.get
+
+local const fuzz = new CreateJavaModules {
+  root = "fuzz"
+  id = "hardwood-fuzz"
+  layout = "maven"
+  template = (base) {
+    moduleDeps { core.main }
+  }
+  testTemplate = (baseTest) {
+    jvmOptions {
+      "-Djdk.attach.allowAttachSelf=true"
+      "-XX:+EnableDynamicAgentLoading"
+    }
+    deps {
+      ...codecs
+      "com.code-intelligence:jazzer-junit:0.30.0"
+      "org.apache.logging.log4j:log4j-core:2.26.1"
+      "org.apache.logging.log4j:log4j-jpl:2.26.1"
+    }
+    // Maven compiles a few helpers from core's tests instead
+    moduleDeps { core.test }
+  }
+}.get
+
+local const s3 = new CreateJavaModules {
+  root = "s3"
+  id = "hardwood-s3"
+  layout = "maven"
+  template = (base) {
+    moduleDeps { core.main }
+    manifest {
+      mainAttributes { ["Automatic-Module-Name"] = "dev.hardwood.s3" }
+    }
+    publish = true
+    publishLocalTo = localRepo
+    pomSettings = pom("hardwood-s3", "S3 object storage support for Hardwood")
+  }
+  testTemplate = (baseTest) {
+    deps {
+      "org.apache.logging.log4j:log4j-api:2.26.1"
+      "org.apache.logging.log4j:log4j-core:2.26.1"
+      "org.apache.logging.log4j:log4j-jpl:2.26.1"
+      "org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1"
+      "org.eclipse.jgit:org.eclipse.jgit:8.0.0.202612020050-r"
+    }
+    moduleDeps { testSupport.main }
+  }
+}.get
+
+local const awsAuth = new CreateJavaModules {
+  root = "aws-auth"
+  id = "hardwood-aws-auth"
+  layout = "maven"
+  template = (base) {
+    deps {
+      "software.amazon.awssdk:auth,exclude=software.amazon.awssdk%http-auth-aws,exclude=software.amazon.awssdk%http-auth-aws-eventstream,exclude=software.amazon.awssdk%http-auth,exclude=software.amazon.awssdk%http-auth-spi,exclude=software.amazon.awssdk%checksums,exclude=software.amazon.awssdk%checksums-spi,exclude=software.amazon.awssdk%metrics-spi,exclude=software.amazon.awssdk%endpoints-spi,exclude=software.amazon.awssdk%retries-spi,exclude=software.amazon.awssdk%retries,exclude=software.amazon.eventstream%eventstream"
+    }
+    moduleDeps { s3.main }
+    manifest {
+      mainAttributes { ["Automatic-Module-Name"] = "dev.hardwood.awsauth" }
+    }
+    publish = true
+    publishLocalTo = localRepo
+    pomSettings = pom("hardwood-aws-auth", "Bridges the AWS SDK credential chain to Hardwood's credential types")
+  }
+  testTemplate = (baseTest) {
+    deps { "org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1" }
+  }
+}.get
+
+local const avro = new CreateJavaModules {
+  root = "avro"
+  id = "hardwood-avro"
+  layout = "maven"
+  template = (base) {
+    deps { "org.apache.avro:avro:1.12.2" }
+    moduleDeps { core.main }
+    manifest {
+      mainAttributes { ["Automatic-Module-Name"] = "dev.hardwood.avro" }
+    }
+    publish = true
+    publishLocalTo = localRepo
+    pomSettings = pom("hardwood-avro", "Avro GenericRecord support for Hardwood")
+  }
+  testTemplate = (baseTest) {
+    deps {
+      "org.apache.logging.log4j:log4j-core:2.26.1"
+      "org.apache.logging.log4j:log4j-jpl:2.26.1"
+    }
+  }
+}.get
+
+local const cli = new CreateJavaModules {
+  root = "cli"
+  id = "hardwood-cli"
+  layout = "maven"
+  template = (base) {
+    forcedVersions = cliVersions
+    mainClass = "dev.hardwood.cli.Main"
+    deps {
+      ...codecs
+      "com.github.freva:ascii-table:1.13.0"
+      "dev.tamboui:tamboui-core:0.6.0"
+      "dev.tamboui:tamboui-widgets:0.6.0"
+      "dev.tamboui:tamboui-tui:0.6.0"
+      "dev.tamboui:tamboui-jline3-backend:0.6.0,exclude=org.jline%jline"
+      "org.jline:jline-terminal:3.25.1"
+      "org.jline:jline-terminal-jni:3.25.1"
+      "org.aesh:aesh:3.19.4,exclude=org.aesh%readline"
+      "org.aesh:readline-api:3.19.3"
+      "org.slf4j:slf4j-jdk14:1.7.36"
+    }
+    javacAnnotationProcessorDeps { "org.aesh:aesh-processor:3.19.4" }
+    moduleDeps { core.main; s3.main; awsAuth.main }
+  }
+  testTemplate = (baseTest) {
+    forcedVersions = cliVersions
+    jvmOptions {
+      "--add-opens"
+      "java.base/java.lang=ALL-UNNAMED"
+      // downloaded by deder/prepare.sh
+      "-Dprotoc.path=\(generatedDir)/protoc"
+      // for the tests tagged `native`
+      "-Dnative.image.path=../.deder/out/hardwood-cli-native/graalvmNativeImage/native-executable"
+    }
+    resources { "../core/src/test/resources" }
+    deps {
+      "org.skyscreamer:jsonassert:1.5.3"
+      "org.apache.avro:avro:1.12.2"
+    }
+    moduleDeps { testSupport.main }
+  }
+}.get
+
+/// The native CLI, like the `native` profile in Maven. Needs GRAALVM_HOME and `deder/prepare.sh native`.
+local const cliNative: JavaModule = new {
+  id = "hardwood-cli-native"
+  root = "cli"
+  sources = new Listing {}
+  // The codecs' native libraries, and zstd-jni's classes without those for Java 22, which don't work in a native image.
+  // Directories come before JARs on the classpath, so they win over the zstd-jni JAR.
+  resources = new Listing { "\(generatedDir)/native-resources" }
+  javaVersion = "21"
+  bomDeps = boms
+  forcedVersions = cliVersions
+  mainClass = "dev.hardwood.cli.Main"
+  moduleDeps { cli.main }
+  graalvm = new GraalVmSettings {
+    reachabilityMetadata = false
+    nativeImageOptions {
+      "-march=compatibility"
+      "--gc=serial"
+      "-J--enable-native-access=ALL-UNNAMED"
+      "--initialize-at-run-time=org.jline.nativ"
+      "--initialize-at-run-time=org.jline.terminal.impl.jni"
+      "-H:-UseServiceLoaderFeature"
+    }
+  }
+}
+
+local const parquetJavaCompat = new CreateJavaModules {
+  root = "parquet-java-compat"
+  id = "hardwood-parquet-java-compat"
+  layout = "maven"
+  template = (base) {
+    moduleDeps { core.main; s3.main }
+  }
+  testTemplate = (baseTest) {
+    deps {
+      "org.apache.logging.log4j:log4j-api:2.26.1"
+      "org.apache.logging.log4j:log4j-core:2.26.1"
+      "org.apache.logging.log4j:log4j-jpl:2.26.1"
+      "org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1"
+    }
+    moduleDeps { testSupport.main }
+  }
+}.get
+
+local const integrationTest = new CreateJavaModules {
+  root = "integration-test"
+  id = "hardwood-integration-test"
+  layout = "maven"
+  template = (base) {
+    moduleDeps { core.main }
+  }
+  testTemplate = (baseTest) {
+    deps {
+      "org.xerial.snappy:snappy-java:1.1.10.12"
+      "org.apache.logging.log4j:log4j-core:2.26.1"
+      "org.apache.logging.log4j:log4j-jpl:2.26.1"
+    }
+  }
+}.get
+
+local const parquetTestingRunner = new CreateJavaModules {
+  root = "parquet-testing-runner"
+  id = "hardwood-parquet-testing-runner"
+  layout = "maven"
+  template = (base) {
+    moduleDeps { core.main }
+  }
+  testTemplate = (baseTest) {
+    deps {
+      ...codecs
+      "org.apache.parquet:parquet-avro:1.18.2"
+      "org.apache.parquet:parquet-hadoop:1.18.2"
+      "org.apache.hadoop:hadoop-common:3.5.0,exclude=org.apache.curator%*,exclude=org.apache.zookeeper%*,exclude=org.apache.kerby%*,exclude=org.eclipse.jetty%*,exclude=dnsjava%*"
+      "org.apache.hadoop:hadoop-mapreduce-client-core:3.5.0"
+      "com.fasterxml.jackson.core:jackson-databind"
+      "org.eclipse.jgit:org.eclipse.jgit:8.0.0.202612020050-r"
+      "org.junit.platform:junit-platform-launcher"
+      "org.locationtech.jts:jts-core:1.20.0"
+      "org.apache.logging.log4j:log4j-api:2.26.1"
+      "org.apache.logging.log4j:log4j-core:2.26.1"
+      "org.apache.logging.log4j:log4j-jpl:2.26.1"
+    }
+    moduleDeps { testSupport.main }
+  }
+}.get
+
+local const bom = new BomModule {
+  id = "hardwood-bom"
+  publishLocalTo = localRepo
+  root = "bom"
+  managedModules { core.main; s3.main; awsAuth.main; avro.main }
+  forcedVersions = codecs
+  pomSettings = pom("hardwood-bom", "Bill of materials for Hardwood")
+}
+
+/// `japicmpReport` of this module has the API changes of all published ones, like tools/api-report.sh
+local const apiReport = new JavaModule {
+  id = "hardwood-api-report"
+  root = "tools/api-report"
+  moduleDeps { core.main; s3.main; awsAuth.main; avro.main }
+}
+
+modules {
+  for (m in List(errorProneChecks, testSupport, core, fuzz, s3, awsAuth, avro, cli, parquetJavaCompat, integrationTest, parquetTestingRunner)) {
+    m.main
+    m.test
+  }
+  cliNative
+  bom
+  apiReport
+}
+
+repositories {
+  // deder-japicmp until it is released, copied by deder/prepare.sh. Not all of ~/.m2: it can have POMs without their JARs.
+  new MavenRepository { url = "file://\(read("env:PWD"))/.deder-generated/plugins" }
+}
+
+plugins {
+  new J.JapicmpPlugin {
+    config {
+      defaults {
+        oldVersion = "1.1.0.Final"
+        excludes { "dev.hardwood.internal"; "dev.hardwood.*.internal" }
+      }
+    }
+  }
+}
