@@ -5,7 +5,7 @@ An experiment: [Hardwood](https://github.com/hardwood-hq/hardwood) built with [D
 ## Setup
 
 - JDK 25 as `JAVA_HOME`
-- The [Deder client](https://sake92.github.io/deder). The build uses Deder's early-access server and a snapshot of its japicmp plugin, because the last release (0.28.0) lacks some of what it needs.
+- The [Deder client](https://sake92.github.io/deder). The build uses Deder's early-access server and snapshots of its plugins, because the last release (0.28.0) lacks some of what it needs.
 - `.deder/server.properties` with the options ErrorProne and the Vector API need, `JAVA_OPTS` on one line:
 
 ```properties
@@ -16,7 +16,7 @@ JAVA_OPTS=--add-modules=jdk.incubator.vector --add-exports=jdk.compiler/com.sun.
 ## Commands
 
 ```shell
-./deder/prepare.sh                                          # Deder schemas, build-info.properties, protoc; run first, and after commits
+./deder/prepare.sh                                          # Deder schemas, protoc; run once
 deder exec                                                  # compile everything
 deder exec -t test %Test ~%.WriteCoverageVerdictTest        # unit tests
 deder exec -t test %IT -- --exclude-tags=native             # integration tests, need Docker
@@ -54,4 +54,5 @@ How they were measured:
 - `fuzz` depends on `core`'s tests instead of compiling a few of their files.
 - The published classes are identical to Maven's. The JARs lack `package-info.class` files, `META-INF/maven` and some manifest attributes.
 - The published POMs list optional dependencies as `provided`, and import the BOMs of the whole build.
+- `build-info.properties` comes from the build-info plugin, without the flag for uncommitted changes. `BuildInfo.java` reads the keys of both builds.
 - `slf4j-api` is pinned for the CLI: Maven takes the nearest version of a library, Deder the highest.

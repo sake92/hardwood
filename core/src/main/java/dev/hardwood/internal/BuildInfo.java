@@ -16,6 +16,8 @@ import java.util.Properties;
 /// The values are baked into `dev/hardwood/build-info.properties` at build time: the Maven
 /// project version, the short commit hash captured by the parent POM's `capture-git-info`
 /// execution, and the working-tree cleanliness captured by core's `capture-git-dirty` execution.
+/// The Deder build writes the same file with its build-info plugin, which has its own keys
+/// (`moduleVersion`, and `gitHead` with the full hash) and no cleanliness.
 /// A build that runs outside a git checkout, or a classpath the resource did not survive,
 /// reports [#UNKNOWN] rather than failing — the identifier is descriptive, and every consumer
 /// of it renders the placeholder as-is so an unidentifiable build is visible rather than
@@ -29,8 +31,10 @@ public final class BuildInfo {
 
     private static final Properties PROPERTIES = load();
 
-    private static final String VERSION = resolve("project.version");
-    private static final String REVISION = resolve("project.revision");
+    private static final int SHORT_HASH_LENGTH = 7;
+
+    private static final String VERSION = resolve("project.version", "moduleVersion");
+    private static final String REVISION = shortHash(resolve("project.revision", "gitHead"));
     private static final boolean DIRTY = Boolean.parseBoolean(resolve("project.revision.dirty"));
 
     private BuildInfo() {
@@ -69,6 +73,17 @@ public final class BuildInfo {
             // A build identifier is descriptive only; an unreadable resource degrades to UNKNOWN.
         }
         return properties;
+    }
+
+    /// Reads the first key that has a value.
+    private static String resolve(String key, String alternativeKey) {
+        String value = resolve(key);
+        return value.equals(UNKNOWN) ? resolve(alternativeKey) : value;
+    }
+
+    /// Shortens a full SHA; an already short hash, which can be longer than seven digits, stays.
+    private static String shortHash(String revision) {
+        return revision.matches("[0-9a-f]{40}") ? revision.substring(0, SHORT_HASH_LENGTH) : revision;
     }
 
     /// Reads one property, mapping both a missing value and an unsubstituted `${...}`
