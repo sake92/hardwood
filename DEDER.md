@@ -32,18 +32,18 @@ deder exec -t test -m hardwood-cli-test %.Native%IT         # need Docker
 
 ## Timings
 
-2026-12-29, Hardwood `f93d6779`, a local Deder build from the same day (`6f73f6ea`), 10-core Mac with 16 GB, JDK 25, Maven 3.10.3 with the project's own `-T 1C`. Dependencies already downloaded, one build at a time, median of 3 runs (range).
+2026-12-29, Hardwood `7b0f7da5`, Deder early-access (`f3c42362` for the clean build, `9ba07a68` for the rest), 10-core Mac with 16 GB, JDK 25, Maven 3.10.3 with the project's own `-T 1C`. Dependencies already downloaded, one build at a time, median of 3 runs (range). Other programs were running, so small differences mean nothing.
 
 | | Maven | Deder |
 |---|---|---|
-| Clean build + unit tests | 53.9s (53.7–55.5) | 46.6s (46.3–47.9), 54.6s (54.1–57.3) if the server has to start |
-| Compile, nothing changed | 10.1s (10.0–10.2) | 0.7s (0.3–0.7) |
-| Compile after changing a method body in `core` | 12.0s (11.9–12.2) | 0.9s (0.9–1.1) |
-| The same, then one test class (83 tests) | 12.6s (12.6–13.2) | 3.4s (3.4–3.5) |
+| Clean build + unit tests | 49.7s (49.4–50.9) | 48.0s (47.9–48.1), 56.5s (55.6–56.7) if the server has to start |
+| Compile, nothing changed | 11.4s (10.6–12.2) | 0.8s (0.4–0.9) |
+| Compile after changing a method body in `core` | 12.8s (12.7–13.1) | 1.5s (1.0–1.5) |
+| The same, then one test class (83 tests) | 13.2s (12.7–15.6) | 3.6s (3.5–3.7) |
 
 How they were measured:
 
-- Clean build: `./mvnw verify -DsplitCoreTests -DskipITs`. Without the license, import order and enforcer checks, which the Deder build doesn't have, Maven took 53.0s (52.4–60.1).
+- Clean build: `./mvnw verify -DsplitCoreTests -DskipITs`, with the license, import order and enforcer checks, which the Deder build doesn't have. In an earlier series Maven took 53.9s with them and 53.0s without.
 - The other rows are without those checks: `./mvnw test-compile -DsplitCoreTests`, and `./mvnw test -pl core -am -Dtest=...`. Deder's server was running.
 - Both run each module's tests in one JVM, 4 classes at a time.
 - Not tried: the Maven Daemon (`mvnd`) and Maven's build cache, which could make Maven faster in the last three rows.
