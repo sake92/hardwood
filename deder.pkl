@@ -4,6 +4,8 @@ amends "@deder/DederProject.pkl"
 
 import ".deder-generated/pkl/JapicmpPlugin.pkl" as J
 import ".deder-generated/pkl/BuildInfoPlugin.pkl" as BI
+import ".deder-generated/pkl/JavaFormatPlugin.pkl" as JF
+import ".deder-generated/pkl/JmhPlugin.pkl" as Jmh
 
 local const hardwoodVersion = "1.2.0-SNAPSHOT"
 local const errorProneVersion = "2.53.0"
@@ -430,6 +432,22 @@ local const parquetTestingRunner = new CreateJavaModules {
   }
 }.get
 
+/// JMH benchmarks, in the `performance-test` profile in Maven
+local const microBenchmarks: JavaModule = (base) {
+  id = "hardwood-micro-benchmarks"
+  root = "performance-testing/micro-benchmarks"
+  javacOptions { "--add-modules"; "jdk.incubator.vector" }
+  deps {
+    ...codecs
+    "org.apache.parquet:parquet-avro:1.18.2"
+    "org.apache.parquet:parquet-hadoop:1.18.2"
+    "org.apache.hadoop:hadoop-common:3.5.0,exclude=org.apache.curator%*,exclude=org.apache.zookeeper%*,exclude=org.apache.kerby%*,exclude=org.eclipse.jetty%*,exclude=dnsjava%*"
+    "org.apache.hadoop:hadoop-mapreduce-client-core:3.5.0"
+    "org.openjdk.jmh:jmh-core:1.37"
+  }
+  moduleDeps { core.main; avro.main }
+}
+
 local const bom = new BomModule {
   id = "hardwood-bom"
   publishLocalTo = localRepo
@@ -452,6 +470,7 @@ modules {
     m.test
   }
   cliNative
+  microBenchmarks
   bom
   apiReport
 }
@@ -471,6 +490,27 @@ plugins {
           generateSource = false
           includeGitHash = true
           propertiesFile = "dev/hardwood/build-info.properties"
+        }
+      }
+    }
+  }
+  // Only unused imports: Hardwood's import order is none of the formatter's styles
+  new JF.JavaFormatPlugin {
+    config {
+      defaults { importsOnly = true; options { "--skip-sorting-imports" } }
+      modules {
+        // the formatter crashes on its `///` comments, because of a bug in the JDK
+        ["hardwood-core-test"] { excludes { "src/test/java/dev/hardwood/writer/RowWriterRoundTripTest.java" } }
+      }
+    }
+  }
+  new Jmh.JmhPlugin {
+    version = "0.9.1-SNAPSHOT"
+    config {
+      modules {
+        ["hardwood-micro-benchmarks"] {
+          enabled = true
+          jvmOptions { "--add-modules"; "jdk.incubator.vector"; "--enable-native-access=ALL-UNNAMED" }
         }
       }
     }

@@ -5,23 +5,25 @@ An experiment: [Hardwood](https://github.com/hardwood-hq/hardwood) built with [D
 ## Setup
 
 - JDK 25 as `JAVA_HOME`
-- The [Deder client](https://sake92.github.io/deder). The build uses Deder's early-access server and snapshots of its plugins, because the last release (0.28.0) lacks some of what it needs.
+- The [Deder client](https://sake92.github.io/deder). `PklProject` sets Deder's version, 0.29.0. The plugins are snapshots, because their last release (0.9.0) lacks some of what the build needs.
 - `.deder/server.properties` with the options ErrorProne and the Vector API need, `JAVA_OPTS` on one line:
 
 ```properties
-version=early-access
 JAVA_OPTS=--add-modules=jdk.incubator.vector --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED --add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED --add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED
 ```
 
 ## Commands
 
 ```shell
-./deder/prepare.sh                                          # Deder schemas, protoc; run once
+./deder/prepare.sh                                          # schemas of the plugins, protoc; run once
 deder exec                                                  # compile everything
 deder exec -t test %Test ~%.WriteCoverageVerdictTest        # unit tests
 deder exec -t test %IT -- --exclude-tags=native             # integration tests, need Docker
 deder exec -t publishLocal                                  # into .deder-generated/m2
 deder exec -t japicmpReport -m hardwood-api-report          # API changes since 1.1.0.Final, like tools/api-report.sh
+deder exec -t javaFormatCheck                               # unused imports; `javaFormat` removes them
+deder exec -t jmhList -m hardwood-micro-benchmarks          # JMH benchmarks
+deder exec -t jmhRun -m hardwood-micro-benchmarks -- SimdBenchmark
 
 # native CLI: set GRAALVM_HOME (GraalVM 25) before the Deder server starts
 tools/block-certificates.sh
@@ -50,7 +52,8 @@ How they were measured:
 
 ## Differences from the Maven build
 
-- Missing: license and import order checks, formatting, enforcer rules, the CLI distribution archive, `performance-testing`, and `WriteCoverageVerdictTest` (5 tests), which needs a second test run with its own system property.
+- Missing: license and import order checks, formatting, enforcer rules, the CLI distribution archive, the end-to-end performance tests, and `WriteCoverageVerdictTest` (5 tests), which needs a second test run with its own system property.
+- Unused imports are a separate check, and the build doesn't remove them by itself. `RowWriterRoundTripTest` is left out, because google-java-format crashes on it.
 - `fuzz` depends on `core`'s tests instead of compiling a few of their files.
 - The published classes are identical to Maven's. The JARs lack `package-info.class` files, `META-INF/maven` and some manifest attributes.
 - The published POMs list optional dependencies as `provided`, and import the BOMs of the whole build.

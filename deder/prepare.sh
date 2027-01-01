@@ -1,16 +1,25 @@
 #!/bin/bash
-# Deder's config schemas, and protoc for the CLI tests.
+#
+#  SPDX-License-Identifier: Apache-2.0
+#
+#  Copyright The original authors
+#
+#  Licensed under the Apache Software License version 2.0, available at http://www.apache.org/licenses/LICENSE-2.0
+#
+
+# Config schemas of Deder's plugins, and protoc for the CLI tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=.deder-generated
 
-# Config schemas of the latest snapshots of Deder and its plugins: Pkl packages exist only for releases
+# Config schemas of the plugins' latest snapshots: Pkl packages exist only for releases
+pids=()
 pkl=$out/pkl; rm -rf $pkl.tmp; mkdir -p $pkl.tmp
-curl -fsSL -o $pkl.tmp/config.jar "https://central.sonatype.com/repository/maven-snapshots/ba/sake/deder-config/0.28.1-SNAPSHOT/deder-config-0.28.1-SNAPSHOT.jar"
-unzip -qj $pkl.tmp/config.jar 'ba/sake/deder/config/*.pkl' ba/sake/deder/config/PklProject -d $pkl.tmp/deder
-for p in japicmp/pkl/JapicmpPlugin build-info/pkl/BuildInfoPlugin; do
-  curl -fsSL -o "$pkl.tmp/${p##*/}.pkl" "https://raw.githubusercontent.com/sake92/deder-plugins/main/deder-$p.pkl"
+for p in build-info/pkl/BuildInfoPlugin japicmp/pkl/JapicmpPlugin java-format/pkl/JavaFormatPlugin jmh/pkl/JmhPlugin; do
+  curl -fsSL -o "$pkl.tmp/${p##*/}.pkl" "https://raw.githubusercontent.com/sake92/deder-plugins/main/deder-$p.pkl" &
+  pids+=($!)
 done
+for pid in "${pids[@]}"; do wait "$pid"; done
 rm -rf $pkl; mv $pkl.tmp $pkl
 
 if [ ! -x $out/protoc ]; then

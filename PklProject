@@ -1,6 +1,5 @@
 amends "pkl:Project"
 
 dependencies {
-  // the schema of Deder's latest snapshot, downloaded by deder/prepare.sh
-  ["deder"] = import(".deder-generated/pkl/deder/PklProject")
+  ["deder"] { uri = "package://sake92.github.io/deder/pkl/config@0.29.0" }
 }
