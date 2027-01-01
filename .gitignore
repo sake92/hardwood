@@ -75,3 +75,7 @@ _reviews/
 
 # Jazzer fuzzing mode: the corpus it generates
 .cifuzz-corpus/
+
+# Deder
+.deder/
+.deder-generated/

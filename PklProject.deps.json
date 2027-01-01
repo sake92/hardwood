@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "resolvedDependencies": {
+    "package://sake92.github.io/deder/pkl/config@0": {
+      "type": "remote",
+      "uri": "projectpackage://sake92.github.io/deder/pkl/config@0.29.0",
+      "checksums": {
+        "sha256": "3088ea2e2477d7074e8c02815137405e101bfc08e146d5a0d49dd440d53f11a4"
+      }
+    }
+  }
+}
